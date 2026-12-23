@@ -1,43 +1,66 @@
 
 # Muntai
 
-**A small language model built from scratch using PyTorch.**
+**A small language-model training and inference framework built from scratch using PyTorch.**
 
-Muntai is a compact, decoder-only Transformer language model trained from scratch on the TinyStories dataset. It provides a lightweight Python interface for loading and generating text with the pretrained model.
+Muntai is a compact, decoder-only Transformer language-model project. It provides a reusable Python package for dataset preparation, tokenizer training, model training, checkpointing, evaluation, inference export, and text generation.
 
-**Package version:** 0.1.1  
-**Model release:** 0.1.0  
+**Package version:** 0.2.0  
 **Architecture:** TinyGPT  
-**Parameters:** 5,322,240  
-**Vocabulary size:** 8,192  
-**Context length:** 256 tokens  
-**Training steps:** 10,000
+**Framework:** PyTorch  
+**Tokenizer:** junaid-bpe-tokenizer  
+**Primary dataset:** TinyStories
+
+## Features
+
+- Custom decoder-only Transformer implementation.
+- Byte Pair Encoding tokenizer integration.
+- Hugging Face and local dataset sources.
+- Deterministic dataset preparation and caching.
+- Training configuration through JSON or YAML.
+- AdamW optimization and learning-rate scheduling.
+- Automatic mixed-precision support.
+- Periodic evaluation and checkpointing.
+- Training recovery from saved checkpoints.
+- Held-out test evaluation.
+- Inference model export using SafeTensors.
+- Python API and command-line interface.
 
 ## Installation
 
-Install Muntai from PyPI:
+Muntai requires Python 3.10 or later.
+
+Install from PyPI:
 
 ```bash
-pip install muntai==0.1.1
+pip install muntai==0.2.0
 ```
 
-Python 3.9 or later is required.
+For development:
+
+```bash
+git clone https://github.com/junaidte14/muntai.git
+cd muntai
+pip install -e ".[dev]"
+```
 
 ## Pretrained model
 
-The pretrained model is hosted separately in a private Hugging Face repository:
+The pretrained model assets are distributed separately from the Python package.
+
+The original model is hosted at:
 
 https://huggingface.co/junaidte14/muntai
 
 Access requires permission to the repository.
 
-First, authenticate with Hugging Face:
+Authenticate with Hugging Face:
 
 ```bash
 hf auth login
 ```
 
-Then load the model:
+Load and generate:
 
 ```python
 from muntai import Muntai
@@ -48,68 +71,279 @@ output = model.generate(
     "Once upon a time",
     max_new_tokens=100,
     temperature=0.8,
-    top_k=50
+    top_k=50,
 )
 
 print(output)
 ```
 
-Alternatively, load from a local directory containing the model assets:
+A local exported model directory can also be loaded:
 
 ```python
-model = Muntai.from_pretrained("path/to/model-assets")
+model = Muntai.from_pretrained("path/to/inference")
 ```
 
-The Python package and pretrained model assets are distributed separately.
+Installing Muntai does not download or include the pretrained weights or tokenizer JSON.
 
-## Development installation
+## Training from scratch
 
-Clone the repository:
+Muntai provides a unified training interface.
+
+```python
+from muntai import ExperimentConfig, MuntaiTrainer
+
+config = ExperimentConfig.from_file("config.yaml")
+
+trainer = MuntaiTrainer(config)
+
+results = trainer.fit()
+
+print(results)
+```
+
+The training workflow includes:
+
+1. Dataset loading.
+2. Dataset preparation and caching.
+3. Tokenizer initialization or training.
+4. Model construction.
+5. Optimizer and scheduler construction.
+6. Training and periodic evaluation.
+7. Checkpoint creation.
+8. Optional held-out test evaluation.
+9. Inference model export.
+
+### Dataset sources
+
+Muntai supports:
+
+- Hugging Face datasets.
+- Local text, JSON, and JSONL files.
+- Saved Hugging Face datasets.
+- Custom dataset sources supplied through the Python API.
+
+For Hugging Face datasets, Muntai can retain official `train`, `validation`, and `test` splits. If validation or test splits are missing, the preparation pipeline can deterministically create the missing partitions from training documents.
+
+Prepared datasets are cached separately from experiment outputs.
+
+### Example configuration
+
+```yaml
+experiment_name: muntai_tinystories
+
+output_dir: ./muntai_runs/tinystories
+
+model:
+  vocab_size: 8192
+  block_size: 256
+  n_embd: 256
+  n_layer: 4
+  n_head: 4
+  dropout: 0.1
+  initializer_range: 0.02
+
+tokenizer:
+  backend: junaid_bpe
+  pretrained_path: null
+  train_new_tokenizer: true
+  vocab_size: 8192
+  special_tokens:
+    - "<|endoftext|>"
+  eos_token: "<|endoftext|>"
+  eos_token_id: null
+  num_merges: null
+  min_pair_count: 2
+
+dataset:
+  source: huggingface
+  name: roneneldan/TinyStories
+  revision: null
+  dataset_config: null
+  data_dir: null
+  text_column: text
+  validation_ratio: 0.05
+  test_ratio: 0.01
+  seed: 42
+  max_samples: null
+  min_text_length: 1
+  streaming: false
+  cache_dir: ./muntai_hf_cache
+  output_dir: ./muntai_data
+
+training:
+  steps: 10000
+  batch_size: 32
+  learning_rate: 0.0003
+  min_learning_rate_ratio: 0.1
+  warmup_steps: 300
+  weight_decay: 0.1
+  beta1: 0.9
+  beta2: 0.95
+  gradient_clip: 1.0
+  eval_interval: 500
+  eval_batches: 10
+  precision: auto
+  device: auto
+  seed: 42
+  num_workers: 0
+  log_interval: 10
+
+checkpoint:
+  enabled: true
+  save_interval: 500
+  save_latest: true
+  save_best: true
+  resume: false
+  resume_from: null
+  keep_last_n: 3
+```
+
+Save the configuration as `config.yaml`.
+
+Validate it:
 
 ```bash
-git clone https://github.com/junaidte14/muntai.git
-cd muntai
+muntai validate-config --config config.yaml
 ```
 
-Install development dependencies:
+Start training:
 
 ```bash
-pip install -e ".[dev]"
+muntai train --config config.yaml
 ```
 
-Run tests:
+Resume from the configured checkpoint:
 
 ```bash
-python -m pytest -v
+muntai train --config config.yaml --resume
 ```
 
-## License
+Specify an explicit checkpoint:
 
-The Muntai Python source code is distributed under the MIT License.
+```bash
+muntai train --config config.yaml --resume-from path/to/checkpoint.pt
+```
 
-This license does not grant rights to the separately hosted pretrained model weights. Access and redistribution of model assets remain subject to their applicable terms.
+## Checkpointing and recovery
 
-The tokenizer is distributed separately under its own license. TinyStories retains its original dataset license and attribution requirements.
+Training checkpoints are stored in the experiment directory:
 
-## 1. Project Overview
+```text
+muntai_runs/
+└── tinystories/
+    ├── checkpoints/
+    │   ├── latest.pt
+    │   ├── best.pt
+    │   └── step_*.pt
+    ├── config.json
+    ├── run_metadata.json
+    └── inference/
+        ├── config.json
+        ├── model.safetensors
+        └── tokenizer/
+            └── tinystories_tokenizer.json
+```
 
-Muntai was developed to explore the complete lifecycle of a small language model, from tokenizer integration and Transformer implementation to pretraining, checkpoint evaluation, and inference packaging.
+The checkpoint manager saves model and optimizer state, scheduler state, training progress, and relevant random-number generator state.
 
-The model uses a decoder-only Transformer architecture with causal self-attention and autoregressive text generation.
+Resume compatibility is checked against the saved experiment configuration. Keep the model, tokenizer, dataset, and training schedule unchanged when resuming an experiment.
 
-The primary goals of this project are:
+Checkpoint recovery has been tested for exact model-parameter continuation in a controlled CPU test. This does not imply bitwise reproducibility across different hardware, software versions, or CUDA environments.
 
-- Understand and implement the fundamental components of a language model.
-- Train a compact Transformer from scratch.
-- Evaluate language-model performance using held-out data.
-- Develop a reusable inference interface.
-- Establish a foundation for future research into fine-tuning and structured tool-use capabilities.
+## Evaluation
 
-Muntai is an experimental research project, not a production-ready conversational assistant.
+Muntai provides evaluation utilities for masked cross-entropy and perplexity.
 
-## 2. Architecture
+The training workflow evaluates validation data periodically and can evaluate a held-out test split after training.
 
-Muntai uses a pre-layer-normalized Transformer architecture.
+An exported model can also be evaluated separately:
+
+```bash
+muntai evaluate \
+    --model-dir ./muntai_runs/tinystories/inference \
+    --dataset-dir ./muntai_data \
+    --config config.yaml \
+    --split test
+```
+
+Save evaluation results:
+
+```bash
+muntai evaluate \
+    --model-dir ./muntai_runs/tinystories/inference \
+    --dataset-dir ./muntai_data \
+    --config config.yaml \
+    --split test \
+    --output ./evaluation_results.json
+```
+
+## Text generation
+
+```bash
+muntai generate \
+    --model-dir ./muntai_runs/tinystories/inference \
+    --prompt "Once upon a time" \
+    --max-new-tokens 100 \
+    --temperature 0.8 \
+    --top-k 50 \
+    --device auto
+```
+
+The inference API is also available in Python:
+
+```python
+from muntai import Muntai
+
+model = Muntai.from_pretrained(
+    "./muntai_runs/tinystories/inference"
+)
+
+print(
+    model.generate(
+        "Once upon a time",
+        max_new_tokens=100,
+    )
+)
+```
+
+## Original model experiment
+
+The original Muntai model used the following configuration:
+
+| Setting | Value |
+|---|---:|
+| Architecture | Decoder-only Transformer |
+| Parameters | 5,322,240 |
+| Vocabulary size | 8,192 |
+| Context length | 256 |
+| Embedding dimension | 256 |
+| Transformer layers | 4 |
+| Attention heads | 4 |
+| Dropout | 0.1 |
+| Training steps | 10,000 |
+| Batch size | 32 |
+| Learning rate | 0.0003 |
+| Warmup steps | 300 |
+| Optimizer | AdamW |
+
+The original experiment was trained on an NVIDIA Tesla T4.
+
+Historical evaluation results:
+
+| Metric | Result |
+|---|---:|
+| Validation loss | 2.281218 |
+| Validation perplexity | 9.788598 |
+| Test loss | 2.260713 |
+| Test perplexity | 9.589923 |
+
+The test result was calculated over 100 deterministic batches, not over every token in the complete test corpus.
+
+These results describe the original model experiment. A new training run may produce different results due to dataset revisions, tokenizer construction, software versions, hardware, and training conditions.
+
+## Architecture
+
+Muntai uses a pre-layer-normalized decoder-only Transformer.
 
 | Component | Configuration |
 |---|---:|
@@ -118,225 +352,90 @@ Muntai uses a pre-layer-normalized Transformer architecture.
 | Embedding dimension | 256 |
 | Transformer layers | 4 |
 | Attention heads | 4 |
-| Dropout | 0.1 |
 | Activation | GELU |
 | Normalization | LayerNorm |
 | Embeddings | Tied input/output |
-| Total parameters | 5,322,240 |
 
-The implementation includes:
+The implementation includes token embeddings, learned positional embeddings, causal multi-head self-attention, feed-forward layers, residual connections, layer normalization, and autoregressive generation.
 
-- Token embeddings
-- Learned positional embeddings
-- Causal multi-head self-attention
-- Feed-forward networks
-- Residual connections
-- Layer normalization
-- Autoregressive generation
-
-The model implementation is based on a custom PyTorch implementation rather than a pretrained Transformer checkpoint.
-
-## 3. Training
-
-### Dataset
-
-Muntai was pretrained on [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories), a dataset of short synthetic stories designed for research into language modeling with smaller models.
-
-The training pipeline used a custom BPE tokenizer with a vocabulary of 8,192 tokens.
-
-### Training configuration
-
-| Setting | Value |
-|---|---:|
-| Training steps | 10,000 |
-| Batch size | 32 |
-| Learning rate | 0.0003 |
-| Warmup steps | 300 |
-| Optimizer | AdamW |
-| Training hardware | NVIDIA Tesla T4 |
-| Training duration | Approximately 24.34 minutes |
-
-The tokenizer uses `<|endoftext|>` as its end-of-sequence token, with token ID `0`.
-
-### Dataset attribution
-
-TinyStories is distributed under the Community Data License Agreement – Sharing, Version 1.0 (CDLA-Sharing-1.0).
-
-Original dataset: https://huggingface.co/datasets/roneneldan/TinyStories
-
-License information: https://cdla.dev/sharing-1-0/
-
-The original dataset is not redistributed as part of this repository.
-
-## 4. Evaluation
-
-Muntai was evaluated using a held-out TinyStories test split.
-
-### Validation results
-
-| Metric | Result |
-|---|---:|
-| Validation loss | 2.281218 |
-| Validation perplexity | 9.788598 |
-
-### Held-out test results
-
-| Metric | Result |
-|---|---:|
-| Test loss | 2.260713 |
-| Test perplexity | 9.589923 |
-| Evaluated target tokens | 154,514 |
-| Evaluation batches | 100 |
-| Batch size | 8 |
-| Context length | 256 |
-| Evaluation seed | 20261223 |
-
-**Evaluation methodology:** Test metrics were calculated using 100 deterministic batches sampled from the held-out test split. They do not represent evaluation over every token in the complete test corpus.
-
-### Generation evaluation
-
-Five controlled prompts were used to inspect the model's text-generation behaviour.
-
-Generation configuration:
-
-- Maximum new tokens: 150
-- Temperature: 0.8
-- Top-k: 50
-- Random seed: 20261223
-
-The generated samples demonstrate basic story continuation capabilities, but also reveal limitations in semantic consistency, repetition, and long-range narrative coherence.
-
-None of the five samples terminated through the EOS token within the generation limit.
-
-## 5. Example Generation
-
-**Prompt:**
-
-> Once upon a time, there was a little girl
-
-**Generated continuation:**
-
-> Once upon a time, there was a little girl named Lily. She loved to play outside in the snow. One day, she saw a big, shiny brown cloud in the sky. It was very big and bright.
-
-This example illustrates the model's ability to produce a recognizable story continuation. It also demonstrates that the model can generate semantically inconsistent content.
-
-Generated text is provided as an example of model behaviour, not as evidence of general reasoning or factual reliability.
-
-## 6. Tokenizer
-
-Muntai uses the custom [`junaid-bpe-tokenizer`](https://github.com/junaidte14/junaid-bpe-tokenizer) package.
-
-Tokenizer specifications:
-
-| Property | Value |
-|---|---:|
-| Algorithm | Byte Pair Encoding |
-| Vocabulary size | 8,192 |
-| End-of-sequence token | `<|endoftext|>` |
-| EOS token ID | 0 |
-
-The tokenizer is distributed separately as a Python package.
-
-## 7. Intended Use
-
-Muntai is intended for:
-
-- Educational exploration of Transformer language models.
-- Research and experimentation with compact language models.
-- Studying autoregressive text generation.
-- Investigating fine-tuning strategies.
-- Exploring the minimum capabilities required for structured language-model interactions.
-
-Potential future research directions include instruction fine-tuning, structured action generation, and integration with externally controlled agent systems.
-
-These future capabilities are not included in the current pretrained release.
-
-## 8. Limitations
-
-Muntai v0.1.0 has several known limitations:
-
-- Limited long-range narrative coherence.
-- Repetition of phrases and concepts.
-- Semantic inconsistencies in generated stories.
-- No instruction fine-tuning.
-- No validated question-answering capability.
-- No trained tool-calling capability.
-- No validation for autonomous agent execution.
-- Limited context window of 256 tokens.
-
-Muntai should not be treated as a reliable assistant, decision-making system, or autonomous agent.
-
-Its outputs may be incorrect, incomplete, or nonsensical.
-
-## 9. Safety and Reliability
-
-Muntai v0.1.0 is a pretrained language model. It has not undergone safety alignment or instruction fine-tuning.
-
-It must not be given direct authority to execute external actions, access sensitive resources, or make consequential decisions.
-
-Future tool-use research involving Muntai is intended to separate model-generated proposals from external execution and authorization mechanisms.
-
-## 10. Repository Structure
-
-The repository contains the Muntai inference implementation, configuration, evaluation records, and verification tests.
+## Repository structure
 
 ```text
 muntai/
 ├── src/
 │   └── muntai/
 │       ├── __init__.py
+│       ├── __main__.py
 │       ├── api.py
-│       └── model.py
-├── tests/
-│   ├── test_loading.py
-│   ├── test_generation.py
-│   ├── test_generation_controls.py
-│   └── validate_config.py
-├── evaluation/
-│   └── evaluation_results.json
-├── config.json
+│       ├── cli.py
+│       ├── config.py
+│       ├── experiment.py
+│       ├── model.py
+│       ├── checkpointing/
+│       ├── data/
+│       ├── evaluation/
+│       ├── export/
+│       ├── tokenizers/
+│       └── training/
 ├── pyproject.toml
-├── requirements.txt
-├── .gitignore
-└── README.md
+├── LICENSE
+├── README.md
+└── .gitignore
 ```
 
-**Model assets not included:**
+## Licensing
 
-- Trained model weights (`model.safetensors`)
-- Tokenizer JSON (`tinystories_tokenizer.json`)
+The Muntai Python source code is distributed under the MIT License. See `LICENSE`.
 
-These artifacts are retained separately and are not currently distributed through this repository.
+The MIT license for the source code does not automatically apply to separately distributed model weights, tokenizer assets, or datasets. Those components remain subject to their respective licenses and terms.
 
-## 11. Licensing and Distribution Status
+The original TinyStories dataset is distributed under the Community Data License Agreement – Sharing, Version 1.0 (CDLA-Sharing-1.0).
 
-Muntai is documented as a research-oriented project.
+Dataset: https://huggingface.co/datasets/roneneldan/TinyStories
 
-The licensing and redistribution terms for the original source code and trained model weights have not yet been finalized.
+Dataset license: https://cdla.dev/sharing-1-0/
 
-No license is currently granted for redistribution, modification, or commercial use of Muntai's source code or model weights through this repository.
+The dataset is not redistributed as part of this repository.
 
-The tokenizer is maintained as a separate package with its own licensing terms.
+The tokenizer is maintained separately:
 
-The TinyStories dataset retains its original license and attribution requirements. The dataset itself is not included in this repository.
+https://github.com/junaidte14/junaid-bpe-tokenizer
 
-## 12. Future Work
+## Limitations and intended use
 
-Planned research directions include:
+Muntai is an educational and research-oriented language-model project.
 
-- Instruction fine-tuning.
-- Structured output generation.
-- Tool-use capability training.
-- Evaluation of action-generation reliability.
-- Integration with externally enforced authorization and execution controls.
-- Research into reliable language-model behaviour in agentic systems.
+The original pretrained model has not undergone instruction fine-tuning or safety alignment. It is not a validated conversational assistant, autonomous agent, or reliable decision-making system.
 
-These are future research objectives, not existing capabilities of Muntai v0.1.0.
+Known limitations include:
 
----
+- Limited long-range narrative coherence.
+- Repetition and semantic inconsistencies.
+- No validated question-answering capability.
+- No trained tool-calling capability.
+- No validated autonomous-agent execution capability.
+- A context window of 256 tokens in the original model configuration.
+
+Do not give the model direct authority to execute external actions or access sensitive resources.
+
+## Development and testing
+
+Install development dependencies:
+
+```bash
+pip install -e ".[dev]"
+```
+
+Run the test suite:
+
+```bash
+python -m pytest -v
+```
+
+## Project
 
 **Project:** Muntai  
-**Version:** 0.1.0  
+**Package version:** 0.2.0  
 **Author:** Junaid Hassan  
 **GitHub:** https://github.com/junaidte14/muntai  
 **Tokenizer:** https://github.com/junaidte14/junaid-bpe-tokenizer

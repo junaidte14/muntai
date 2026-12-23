@@ -1,0 +1,67 @@
+experiment_name: muntai_tinystories_10k
+
+output_dir: /content/drive/MyDrive/muntai/experiments/tinystories_10k
+
+model:
+  vocab_size: 8192
+  block_size: 256
+  n_embd: 256
+  n_layer: 4
+  n_head: 4
+  dropout: 0.1
+  initializer_range: 0.02
+
+tokenizer:
+  backend: junaid_bpe
+  pretrained_path: null
+  train_new_tokenizer: true
+  vocab_size: 8192
+  special_tokens:
+    - "<|endoftext|>"
+  eos_token: "<|endoftext|>"
+  eos_token_id: null
+  num_merges: null
+  min_pair_count: 2
+
+dataset:
+  source: huggingface
+  name: roneneldan/TinyStories
+  revision: null
+  dataset_config: null
+  data_dir: null
+  text_column: text
+  validation_ratio: 0.05
+  test_ratio: 0.01
+  seed: 42
+  max_samples: null
+  min_text_length: 1
+  streaming: false
+  cache_dir: /content/drive/MyDrive/muntai/huggingface_cache
+  output_dir: /content/drive/MyDrive/muntai/datasets/tinystories
+
+training:
+  steps: 10000
+  batch_size: 32
+  learning_rate: 0.0003
+  min_learning_rate_ratio: 0.1
+  warmup_steps: 300
+  weight_decay: 0.1
+  beta1: 0.9
+  beta2: 0.95
+  gradient_clip: 1.0
+  eval_interval: 500
+  eval_batches: 10
+  precision: auto
+  device: auto
+  seed: 42
+  num_workers: 0
+  log_interval: 10
+
+checkpoint:
+  enabled: true
+  save_interval: 500
+  save_latest: true
+  save_best: true
+  resume: false
+  resume_from: null
+  keep_last_n: 3
