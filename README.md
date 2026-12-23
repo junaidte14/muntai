@@ -1,75 +1,48 @@
+
 # Muntai
 
 **A small language model built from scratch using PyTorch.**
 
-Muntai is a compact, decoder-only Transformer language model trained from scratch on the TinyStories dataset. The project explores the implementation, training, evaluation, and deployment of a small language model using a custom Byte Pair Encoding (BPE) tokenizer and a minimal PyTorch architecture.
+Muntai is a compact, decoder-only Transformer language model trained from scratch on the TinyStories dataset. It provides a lightweight Python interface for loading and generating text with the pretrained model.
 
-**Version:** 0.1.0  
+**Package version:** 0.1.1  
+**Model release:** 0.1.0  
 **Architecture:** TinyGPT  
 **Parameters:** 5,322,240  
 **Vocabulary size:** 8,192  
 **Context length:** 256 tokens  
 **Training steps:** 10,000
 
-> **Release status:** Research release documentation. Model-weight distribution and licensing are pending review.
-
 ## Installation
 
-**Important:** Muntai v0.1.0's Python package and pretrained model assets are separate. Installing the package does not download the pretrained weights or tokenizer JSON.
+Install Muntai from PyPI:
 
-### Environment setup
+```bash
+pip install muntai==0.1.1
+```
 
 Python 3.9 or later is required.
 
-Clone the repository:
+## Pretrained model
+
+The pretrained model is hosted separately in a private Hugging Face repository:
+
+https://huggingface.co/junaidte14/muntai
+
+Access requires permission to the repository.
+
+First, authenticate with Hugging Face:
 
 ```bash
-git clone https://github.com/junaidte14/muntai.git
-cd muntai
+hf auth login
 ```
 
-Create and activate a virtual environment:
-
-**Windows (PowerShell):**
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-**Linux/macOS:**
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-```
-
-Install Muntai and its declared dependencies:
-
-```bash
-python -m pip install .
-```
-
-### Pretrained model availability
-
-The pretrained model assets are not currently publicly distributed.
-
-To run inference, an authorized user must have the following files:
-
-```text
-model-assets/
-├── config.json
-├── model.safetensors
-└── tokenizer/
-    └── tinystories_tokenizer.json
-```
-
-Once these assets are available, load the model:
+Then load the model:
 
 ```python
 from muntai import Muntai
 
-model = Muntai.from_pretrained("path/to/model-assets")
+model = Muntai.from_pretrained("junaidte14/muntai")
 
 output = model.generate(
     "Once upon a time",
@@ -81,9 +54,42 @@ output = model.generate(
 print(output)
 ```
 
-**Distribution notice:** The source code and model weights do not currently have a finalized license. These installation instructions do not grant additional rights to use, modify, or redistribute the project. See [Licensing and Distribution Status](#11-licensing-and-distribution-status).
+Alternatively, load from a local directory containing the model assets:
 
----
+```python
+model = Muntai.from_pretrained("path/to/model-assets")
+```
+
+The Python package and pretrained model assets are distributed separately.
+
+## Development installation
+
+Clone the repository:
+
+```bash
+git clone https://github.com/junaidte14/muntai.git
+cd muntai
+```
+
+Install development dependencies:
+
+```bash
+pip install -e ".[dev]"
+```
+
+Run tests:
+
+```bash
+python -m pytest -v
+```
+
+## License
+
+The Muntai Python source code is distributed under the MIT License.
+
+This license does not grant rights to the separately hosted pretrained model weights. Access and redistribution of model assets remain subject to their applicable terms.
+
+The tokenizer is distributed separately under its own license. TinyStories retains its original dataset license and attribution requirements.
 
 ## 1. Project Overview
 

@@ -1,4 +1,3 @@
-
 import json
 from pathlib import Path
 
@@ -7,7 +6,68 @@ from safetensors.torch import load_file
 from junaid_bpe import BPETokenizer
 
 from .model import GPTConfig, TinyGPT
+from huggingface_hub import hf_hub_download
 
+def _resolve_model_files(
+    model_path,
+    revision="main",
+    token=None,
+):
+    """
+    Resolve model assets from either a local directory
+    or a Hugging Face repository.
+    """
+
+    model_path = str(model_path)
+
+    local_path = Path(model_path).expanduser()
+
+    # ----------------------------------------------------
+    # LOCAL MODEL DIRECTORY
+    # ----------------------------------------------------
+
+    if local_path.is_dir():
+
+        return {
+            "config": local_path / "config.json",
+            "weights": local_path / "model.safetensors",
+            "tokenizer": (
+                local_path
+                / "tokenizer"
+                / "tinystories_tokenizer.json"
+            ),
+        }
+
+    # ----------------------------------------------------
+    # HUGGING FACE MODEL REPOSITORY
+    # ----------------------------------------------------
+
+    return {
+        "config": Path(
+            hf_hub_download(
+                repo_id=model_path,
+                filename="config.json",
+                revision=revision,
+                token=token,
+            )
+        ),
+        "weights": Path(
+            hf_hub_download(
+                repo_id=model_path,
+                filename="model.safetensors",
+                revision=revision,
+                token=token,
+            )
+        ),
+        "tokenizer": Path(
+            hf_hub_download(
+                repo_id=model_path,
+                filename="tokenizer/tinystories_tokenizer.json",
+                revision=revision,
+                token=token,
+            )
+        ),
+    }
 
 class Muntai:
 
@@ -18,15 +78,23 @@ class Muntai:
         self.device = device
 
     @classmethod
-    def from_pretrained(cls, model_path, device=None):
+    def from_pretrained(
+        cls,
+        model_path,
+        device=None,
+        revision="main",
+        token=None,
+    ):
 
-        model_path = Path(model_path).resolve()
-
-        config_path = model_path / "config.json"
-        weights_path = model_path / "model.safetensors"
-        tokenizer_path = (
-            model_path / "tokenizer" / "tinystories_tokenizer.json"
+        files = _resolve_model_files(
+            model_path=model_path,
+            revision=revision,
+            token=token,
         )
+
+        config_path = files["config"]
+        weights_path = files["weights"]
+        tokenizer_path = files["tokenizer"]
 
         # ----------------------------------------------------
         # CHECK REQUIRED FILES

@@ -11,6 +11,7 @@ tokenizer/tinystories_tokenizer.json
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 
 # Virtual environments
 venv/
