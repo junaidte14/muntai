@@ -1,0 +1,67 @@
+{
+  "model": "Muntai",
+  "version": "0.1.0",
+  "checkpoint": {
+    "file": "colab_best_checkpoint.pt",
+    "training_step": 10000,
+    "parameter_count": 5322240
+  },
+  "training": {
+    "dataset": "TinyStories",
+    "steps": 10000,
+    "batch_size": 32,
+    "learning_rate": 0.0003,
+    "warmup_steps": 300,
+    "optimizer": "AdamW",
+    "training_time_seconds": 1460.438372850418
+  },
+  "validation": {
+    "loss": 2.281218227515098,
+    "perplexity": 9.788597888236474,
+    "source": "training_history.json"
+  },
+  "test": {
+    "status": "completed",
+    "evaluation_type": "deterministic_sampled_held_out_evaluation",
+    "loss": 2.260713,
+    "perplexity": 9.589923,
+    "valid_target_tokens": 154514,
+    "evaluation_batches": 100,
+    "batch_size": 8,
+    "context_length": 256,
+    "seed": 20261223,
+    "test_corpus_tokens": 4576888,
+    "usable_stories": 21081,
+    "test_shards": 5
+  },
+  "generation": {
+    "status": "completed",
+    "seed": 20261223,
+    "maximum_new_tokens": 150,
+    "temperature": 0.8,
+    "top_k": 50,
+    "prompts_evaluated": 5,
+    "eos_terminated_samples": 0
+  },
+  "local_verification": {
+    "model_loading": "passed",
+    "generation_smoke_test": "passed",
+    "generation_reproducibility": "passed",
+    "generation_controls": "passed",
+    "held_out_test_evaluation": "passed",
+    "device_tested": "cpu"
+  },
+  "limitations": [
+    "Limited long-range narrative coherence",
+    "Semantic inconsistencies in generated stories",
+    "Repetition in generated text",
+    "Not instruction-tuned",
+    "Not trained for tool calling",
+    "Not validated for autonomous agent execution"
+  ],
+  "evaluation_notes": [
+    "Test metrics are based on 100 deterministic batches rather than the entire test corpus.",
+    "The held-out test results are recorded for the selected 10000-step release checkpoint.",
+    "Generation samples did not terminate through EOS within the 150-token generation limit."
+  ]
+}

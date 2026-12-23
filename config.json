@@ -1,0 +1,43 @@
+
+{
+  "model_name": "Muntai",
+  "model_type": "tiny_gpt",
+  "model_version": "0.1.0",
+  "architecture": "TinyGPT",
+
+  "vocab_size": 8192,
+  "block_size": 256,
+
+  "n_embd": 256,
+  "n_layer": 4,
+  "n_head": 4,
+
+  "dropout": 0.1,
+  "initializer_range": 0.02,
+
+  "tie_word_embeddings": true,
+
+  "eos_token": "<|endoftext|>",
+  "eos_token_id": 0,
+
+  "parameter_count": 5322240,
+
+  "training": {
+    "dataset": "TinyStories",
+    "training_steps": 10000,
+    "batch_size": 32,
+    "learning_rate": 0.0003,
+    "warmup_steps": 300,
+    "optimizer": "AdamW"
+  },
+
+  "tokenizer": {
+    "name": "junaid_bpe",
+    "package": "junaid-bpe-tokenizer",
+    "vocabulary_size": 8192,
+    "tokenizer_file": "tokenizer/tinystories_tokenizer.json"
+  },
+
+  "weight_format": "safetensors",
+  "weight_file": "model.safetensors"
+}

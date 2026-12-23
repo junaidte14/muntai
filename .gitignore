@@ -1,0 +1,35 @@
+# Model weights and checkpoints
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+
+# Dataset-derived tokenizer artifact (pending review)
+tokenizer/tinystories_tokenizer.json
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+venv/
+.venv/
+.venv*/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Environment and credentials
+.env
+.env.*
+*.pem
+*.key
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
