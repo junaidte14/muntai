@@ -9,6 +9,7 @@ from .config import (
 )
 from .experiment import MuntaiTrainer
 from .export import export_inference_model
+from .sft import SFTConfig, SFTTrainer
 
 __version__ = "0.2.0"
 
@@ -22,4 +23,6 @@ __all__ = [
     "TrainingConfig",
     "CheckpointConfig",
     "export_inference_model",
+    "SFTConfig",
+    "SFTTrainer",
 ]
