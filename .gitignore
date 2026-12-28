@@ -21,6 +21,7 @@ venv/
 # Build artifacts
 build/
 dist/
+model/
 *.egg-info/
 
 # Environment and credentials

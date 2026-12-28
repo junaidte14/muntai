@@ -7,6 +7,7 @@ from junaid_bpe import BPETokenizer
 
 from .model import GPTConfig, TinyGPT
 from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 def _resolve_model_files(
     model_path,
@@ -16,10 +17,17 @@ def _resolve_model_files(
     """
     Resolve model assets from either a local directory
     or a Hugging Face repository.
+
+    Supports both tokenizer layouts:
+
+    New:
+        tokenizer.json
+
+    Legacy:
+        tokenizer/tinystories_tokenizer.json
     """
 
     model_path = str(model_path)
-
     local_path = Path(model_path).expanduser()
 
     # ----------------------------------------------------
@@ -28,45 +36,76 @@ def _resolve_model_files(
 
     if local_path.is_dir():
 
+        root_tokenizer = local_path / "tokenizer.json"
+
+        legacy_tokenizer = (
+            local_path
+            / "tokenizer"
+            / "tinystories_tokenizer.json"
+        )
+
+        if root_tokenizer.is_file():
+            tokenizer_path = root_tokenizer
+        elif legacy_tokenizer.is_file():
+            tokenizer_path = legacy_tokenizer
+        else:
+            tokenizer_path = root_tokenizer
+
         return {
             "config": local_path / "config.json",
             "weights": local_path / "model.safetensors",
-            "tokenizer": (
-                local_path
-                / "tokenizer"
-                / "tinystories_tokenizer.json"
-            ),
+            "tokenizer": tokenizer_path,
         }
 
     # ----------------------------------------------------
     # HUGGING FACE MODEL REPOSITORY
     # ----------------------------------------------------
 
-    return {
-        "config": Path(
+    config_path = Path(
+        hf_hub_download(
+            repo_id=model_path,
+            filename="config.json",
+            revision=revision,
+            token=token,
+        )
+    )
+
+    weights_path = Path(
+        hf_hub_download(
+            repo_id=model_path,
+            filename="model.safetensors",
+            revision=revision,
+            token=token,
+        )
+    )
+
+    # Prefer the new root-level tokenizer.
+    try:
+        tokenizer_path = Path(
             hf_hub_download(
                 repo_id=model_path,
-                filename="config.json",
+                filename="tokenizer.json",
                 revision=revision,
                 token=token,
             )
-        ),
-        "weights": Path(
-            hf_hub_download(
-                repo_id=model_path,
-                filename="model.safetensors",
-                revision=revision,
-                token=token,
-            )
-        ),
-        "tokenizer": Path(
+        )
+
+    except EntryNotFoundError:
+
+        # Fall back to the legacy tokenizer location.
+        tokenizer_path = Path(
             hf_hub_download(
                 repo_id=model_path,
                 filename="tokenizer/tinystories_tokenizer.json",
                 revision=revision,
                 token=token,
             )
-        ),
+        )
+
+    return {
+        "config": config_path,
+        "weights": weights_path,
+        "tokenizer": tokenizer_path,
     }
 
 class Muntai:

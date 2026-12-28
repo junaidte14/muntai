@@ -5,7 +5,7 @@
 
 Muntai is a compact, decoder-only Transformer language-model project. It provides a reusable Python package for dataset preparation, tokenizer training, model training, checkpointing, evaluation, inference export, and text generation.
 
-**Package version:** 0.3.0  
+**Package version:** 0.4.0  
 **Architecture:** TinyGPT  
 **Framework:** PyTorch  
 **Tokenizer:** junaid-bpe-tokenizer  
@@ -33,7 +33,7 @@ Muntai requires Python 3.10 or later.
 Install from PyPI:
 
 ```bash
-pip install muntai==0.3.0
+pip install muntai==0.4.0
 ```
 
 For development:
@@ -435,7 +435,7 @@ python -m pytest -v
 ## Project
 
 **Project:** Muntai  
-**Package version:** 0.3.0  
+**Package version:** 0.4.0  
 **Author:** Junaid Hassan  
 **GitHub:** https://github.com/junaidte14/muntai  
 **Tokenizer:** https://github.com/junaidte14/junaid-bpe-tokenizer
