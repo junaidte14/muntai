@@ -9,6 +9,15 @@ from .model import GPTConfig, TinyGPT
 from huggingface_hub import hf_hub_download
 from huggingface_hub.errors import EntryNotFoundError
 
+def _resolve_device(device=None):
+    if device is not None:
+        return torch.device(device)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
 def _resolve_model_files(
     model_path,
     revision="main",
@@ -116,6 +125,12 @@ class Muntai:
         self.config = config
         self.device = device
 
+    def to(self, device):
+        target = torch.device(device)
+        self.model.to(target)
+        self.device = target
+        return self
+    
     @classmethod
     def from_pretrained(
         cls,
@@ -232,27 +247,40 @@ class Muntai:
         max_new_tokens=100,
         temperature=0.8,
         top_k=50,
+        device=None,
     ):
-
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt must be a non-empty string.")
 
-        input_ids = self.tokenizer.encode(prompt)
+        # Infer current device from parameters if available; fall back to self.device
+        try:
+            model_device = next(self.model.parameters()).device
+        except StopIteration:
+            model_device = torch.device(self.device)
 
+        target_device = torch.device(device) if device is not None else model_device
+
+        if model_device != target_device:
+            self.model.to(target_device)
+            self.device = target_device
+
+        # Always construct on CPU first to avoid low-level CUDA init inside tensor()
         input_ids = torch.tensor(
-            input_ids,
+            self.tokenizer.encode(prompt),
             dtype=torch.long,
-            device=self.device,
+            device="cpu",
         ).unsqueeze(0)
+
+        if target_device.type != "cpu":
+            input_ids = input_ids.to(target_device)
 
         output_ids = self.model.generate(
             input_ids=input_ids,
             max_new_tokens=max_new_tokens,
             temperature=temperature,
             top_k=top_k,
-            eos_token_id=self.config["eos_token_id"],
+            eos_token_id=self.config.get("eos_token_id"),
         )
 
-        generated_ids = output_ids[0].tolist()
-
+        generated_ids = output_ids[0].detach().to("cpu").tolist()
         return self.tokenizer.decode(generated_ids)
