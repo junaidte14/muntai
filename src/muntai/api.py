@@ -158,9 +158,6 @@ class Muntai:
         with config_path.open("r", encoding="utf-8") as file:
             config_data = json.load(file)
 
-        if config_data["model_name"] != "Muntai":
-            raise ValueError("Invalid model name.")
-
         # ----------------------------------------------------
         # SELECT DEVICE
         # ----------------------------------------------------

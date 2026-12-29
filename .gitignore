@@ -22,6 +22,8 @@ venv/
 build/
 dist/
 model/
+evaluation/
+data/
 *.egg-info/
 
 # Environment and credentials
