@@ -8,6 +8,118 @@ from typing import Optional
 import numpy as np
 import torch
 
+class PackedBinBatcher:
+    """
+    Memmap batcher for flat uint16 .bin files described by pack_manifest.json.
+
+    Matches StoryBatcher's get_batch / close / state_dict contract so Trainer
+    can consume frozen Stage 1 binaries without repacking.
+    """
+
+    def __init__(
+        self,
+        manifest_path: str | Path,
+        split: str,
+        block_size: int,
+        seed: int = 42,
+        pad_token_id: int = 0,
+    ):
+        if block_size <= 0:
+            raise ValueError("block_size must be positive.")
+
+        self.manifest_path = Path(manifest_path).resolve()
+        self.split = split
+        self.block_size = block_size
+        self.pad_token_id = pad_token_id
+
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        splits = manifest.get("splits", {})
+        if split not in splits:
+            raise KeyError(f"Split '{split}' not found in {self.manifest_path}")
+
+        split_meta = splits[split]
+        dtype_name = split_meta.get("dtype", manifest.get("dtype", "uint16"))
+        self.dtype = np.dtype(dtype_name)
+
+        raw_bin = Path(split_meta["bin_path"])
+        bin_path = raw_bin if raw_bin.is_absolute() else (self.manifest_path.parent / raw_bin).resolve()
+        if not bin_path.exists():
+            fallback = self.manifest_path.parent / f"{split}.bin"
+            if fallback.exists():
+                bin_path = fallback.resolve()
+            else:
+                raise FileNotFoundError(f"Binary file not found: {bin_path}")
+
+        self.bin_path = bin_path
+        self.tokens = np.memmap(self.bin_path, dtype=self.dtype, mode="r")
+        if len(self.tokens) <= self.block_size:
+            raise ValueError(
+                f"Split '{split}' has {len(self.tokens)} tokens, needs > block_size ({self.block_size})."
+            )
+
+        self.rng = np.random.default_rng(seed)
+
+    def get_batch(
+        self,
+        batch_size: int,
+        device: Optional[str | torch.device] = None,
+    ):
+        if batch_size <= 0:
+            raise ValueError("batch_size must be positive.")
+
+        max_start = len(self.tokens) - self.block_size - 1
+        starts = self.rng.integers(0, max_start + 1, size=batch_size)
+
+        offsets = np.arange(self.block_size, dtype=np.int64)
+        idx = starts[:, None] + offsets[None, :]
+
+        x = np.array(self.tokens[idx], dtype=np.int64, copy=True)
+        y = np.array(self.tokens[idx + 1], dtype=np.int64, copy=True)
+
+        loss_mask = np.ones((batch_size, self.block_size), dtype=np.bool_)
+        key_valid_mask = np.ones((batch_size, self.block_size), dtype=np.bool_)
+
+        x_t = torch.from_numpy(x)
+        y_t = torch.from_numpy(y)
+        loss_t = torch.from_numpy(loss_mask)
+        key_t = torch.from_numpy(key_valid_mask)
+
+        if device is not None:
+            x_t = x_t.to(device)
+            y_t = y_t.to(device)
+            loss_t = loss_t.to(device)
+            key_t = key_t.to(device)
+
+        return x_t, y_t, loss_t, key_t
+
+    def __len__(self) -> int:
+        return max(0, len(self.tokens) - self.block_size)
+
+    def close(self) -> None:
+        mmap_handle = getattr(self.tokens, "_mmap", None)
+        if mmap_handle is not None and not mmap_handle.closed:
+            mmap_handle.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
+        return False
+
+    def state_dict(self):
+        return {
+            "rng_state": self.rng.bit_generator.state,
+            "block_size": self.block_size,
+            "split": self.split,
+        }
+
+    def load_state_dict(self, state):
+        if state["block_size"] != self.block_size:
+            raise ValueError("Cannot restore batcher state: block_size mismatch.")
+        if state["split"] != self.split:
+            raise ValueError("Cannot restore batcher state: split mismatch.")
+        self.rng.bit_generator.state = state["rng_state"]
 
 class StoryBatcher:
     """

@@ -1,4 +1,4 @@
-from .batching import StoryBatcher
+from .batching import StoryBatcher, PackedBinBatcher
 from .preparation import prepare_dataset, prepare_documents
 from .sources import (
     DatasetSource,
@@ -13,4 +13,5 @@ __all__ = [
     "DatasetSource",
     "HuggingFaceDatasetSource",
     "LocalDatasetSource",
+    PackedBinBatcher,
 ]

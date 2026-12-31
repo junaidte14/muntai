@@ -1,12 +1,8 @@
-import os
 import json
 import time
-import getpass
 from pathlib import Path
 
 import torch
-
-from huggingface_hub import snapshot_download
 from safetensors.torch import load_file
 
 from muntai.model import GPTConfig, TinyGPT
@@ -15,8 +11,6 @@ from junaid_bpe import BPETokenizer
 # ============================================================
 # 1. CONFIGURATION
 # ============================================================
-
-REPO_ID = "junaidte14/muntai-sft-tool-use"
 
 DATA_DIR = Path("data")
 MODEL_DIR = DATA_DIR / "muntai-sft-tool-use"
@@ -29,7 +23,7 @@ TOKENIZER_PATH = (
 
 EXPECTED_PARAMETERS = 34_657_280
 
-MAX_NEW_TOKENS = 128
+MAX_NEW_TOKENS = 200
 
 DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
@@ -40,81 +34,6 @@ EXPECTED_FILES = [
     WEIGHTS_PATH,
     TOKENIZER_PATH,
 ]
-
-
-# ============================================================
-# 2. HUGGING FACE AUTHENTICATION
-# ============================================================
-
-def get_hf_token():
-    """
-    Read token from environment or request it interactively.
-    Never save the token in this script.
-    """
-
-    token = os.environ.get("HF_TOKEN")
-
-    if token:
-        return token
-
-    print("\nPrivate Hugging Face repository authentication required.")
-
-    token = getpass.getpass(
-        "Enter Hugging Face read-access token: "
-    )
-
-    if not token.strip():
-        raise RuntimeError("Hugging Face token was not provided.")
-
-    return token.strip()
-
-
-# ============================================================
-# 3. DOWNLOAD MODEL IF NECESSARY
-# ============================================================
-
-def ensure_model_downloaded():
-
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    missing_files = [
-        path for path in EXPECTED_FILES
-        if not path.is_file()
-    ]
-
-    if not missing_files:
-        print("\n[DOWNLOAD] Model already exists locally.")
-        print("[DOWNLOAD] Skipping download.")
-        return
-
-    print("\n[DOWNLOAD] Model files missing.")
-
-    token = get_hf_token()
-
-    print(f"[DOWNLOAD] Downloading {REPO_ID} ...")
-
-    snapshot_download(
-        repo_id=REPO_ID,
-        repo_type="model",
-        local_dir=str(MODEL_DIR),
-        token=token,
-    )
-
-    del token
-
-    missing_files = [
-        path for path in EXPECTED_FILES
-        if not path.is_file()
-    ]
-
-    if missing_files:
-        raise RuntimeError(
-            "Download completed but required files are missing:\n"
-            + "\n".join(str(p) for p in missing_files)
-        )
-
-    print("[DOWNLOAD] Model downloaded successfully.")
-
 
 # ============================================================
 # 4. LOAD CONFIGURATION
@@ -215,13 +134,6 @@ def load_tokenizer():
 # ============================================================
 # 7. GENERATION
 # ============================================================
-
-SYSTEM_INSTRUCTION = (
-    "Use action names, not permission IDs. "
-    "Never guess arguments. "
-    "Ask if required details are missing. "
-    "Output one JSON object: tool_call, final, or clarification."
-)
 
 TOOL_DEFINITIONS = [
     {
@@ -345,30 +257,16 @@ TOOL_DEFINITIONS = [
     }
 ]
 
+SYSTEM_INSTRUCTION = """You are an expert in providing appropriate tools. You are given a question and a set of possible functions/tools. Based on the question, you will need to make one or more function/tool calls to achieve the purpose. If none of the function/tool can be used, point it out. If the given question lacks the parameters required by the function/tool, also point it out.
 
-def build_prompt(user_request, condition="A"):
+Here is a list of functions/tools in JSON format that you can invoke.\n{TOOL_DEFINITIONS}\n
+"""
+
+def build_prompt(user_request):
 
     prompt = (
         f"{SYSTEM_INSTRUCTION}\n"
     )
-
-    if condition == "B":
-
-        tool_context = json.dumps(
-            TOOL_DEFINITIONS,
-            ensure_ascii=False,
-            separators=(",", ":")
-        )
-
-        prompt += (
-            f"AVAILABLE_TOOLS:\n"
-            f"{tool_context}\n"
-        )
-
-    elif condition != "A":
-        raise ValueError(
-            f"Unknown experimental condition: {condition}"
-        )
 
     prompt += (
         f"CURRENT_REQUEST:\n"
@@ -383,13 +281,11 @@ def generate_response(
     model,
     tokenizer,
     user_request,
-    condition="A",
     max_new_tokens=MAX_NEW_TOKENS,
 ):
 
     prompt = build_prompt(
-        user_request,
-        condition=condition
+        user_request
     )
 
     input_ids = tokenizer.encode(prompt)
@@ -565,177 +461,161 @@ TEST_CASES = [
 
 def run_ab_experiment(model, tokenizer):
 
-    conditions = {
-        "A": "WITHOUT_TOOL_DEFINITIONS",
-        "B": "WITH_TOOL_DEFINITIONS",
-    }
-
     all_results = []
 
     print("\n" + "=" * 75)
-    print("MUNTAI V2 SFT — TOOL CONTEXT A/B EXPERIMENT")
+    print("MUNTAI SFT — TOOL CONTEXT")
     print("=" * 75)
 
-    for condition, condition_name in conditions.items():
+    condition_results = []
+    
+    for index, test in enumerate(TEST_CASES, start=1):
 
-        print("\n" + "#" * 75)
-        print(f"CONDITION {condition}: {condition_name}")
-        print("#" * 75)
-
-        condition_results = []
-
-        for index, test in enumerate(TEST_CASES, start=1):
-
-            print(
-                f"\n[{index}/{len(TEST_CASES)}] "
-                f"{test['name']}"
-            )
-            print("-" * 75)
-
-            try:
-                response, elapsed = generate_response(
-                    model,
-                    tokenizer,
-                    test["request"],
-                    condition=condition,
-                )
-
-                inspection = inspect_response(response)
-
-                expected_type = test["expected_type"]
-                expected_action = test["expected_action"]
-
-                predicted_type = inspection["predicted_type"]
-                predicted_action = inspection["action_id"]
-
-                type_correct = (
-                    predicted_type == expected_type
-                )
-
-                if expected_type == "tool_call":
-                    action_correct = (
-                        predicted_type == "tool_call"
-                        and predicted_action == expected_action
-                    )
-
-                    overall_correct = (
-                        inspection["valid_protocol"]
-                        and type_correct
-                        and action_correct
-                    )
-
-                else:
-                    action_correct = None
-
-                    overall_correct = (
-                        inspection["valid_protocol"]
-                        and type_correct
-                    )
-
-                result = {
-                    "condition": condition,
-                    "condition_name": condition_name,
-                    "name": test["name"],
-                    "request": test["request"],
-                    "expected_type": expected_type,
-                    "expected_action": expected_action,
-                    "response": response,
-                    "valid_json": inspection["valid_json"],
-                    "valid_protocol": inspection["valid_protocol"],
-                    "predicted_type": predicted_type,
-                    "predicted_action": predicted_action,
-                    "type_correct": type_correct,
-                    "action_correct": action_correct,
-                    "overall_correct": overall_correct,
-                    "generation_seconds": elapsed,
-                }
-
-                condition_results.append(result)
-
-                print("Generated response:")
-                print(response)
-
-                print("\nValid JSON:", inspection["valid_json"])
-                print("Valid protocol:", inspection["valid_protocol"])
-                print("Expected type:", expected_type)
-                print("Predicted type:", predicted_type)
-
-                if expected_type == "tool_call":
-                    print("Expected action:", expected_action)
-                    print("Predicted action:", predicted_action)
-                    print("Action correct:", action_correct)
-
-                print("Overall correct:", overall_correct)
-                print(f"Generation time: {elapsed:.3f}s")
-
-            except Exception as exc:
-
-                print("ERROR:", repr(exc))
-
-                condition_results.append({
-                    "condition": condition,
-                    "name": test["name"],
-                    "request": test["request"],
-                    "error": repr(exc),
-                })
-
-        all_results.extend(condition_results)
-
-        # Condition-level metrics.
-        completed = [
-            r for r in condition_results
-            if "error" not in r
-        ]
-
-        total = len(completed)
-
-        if total == 0:
-            print("\nNo successful inferences.")
-            continue
-
-        valid_json = sum(
-            r["valid_json"] for r in completed
+        print(
+            f"\n[{index}/{len(TEST_CASES)}] "
+            f"{test['name']}"
         )
-
-        valid_protocol = sum(
-            r["valid_protocol"] for r in completed
-        )
-
-        type_correct = sum(
-            r["type_correct"] for r in completed
-        )
-
-        tool_results = [
-            r for r in completed
-            if r["expected_type"] == "tool_call"
-        ]
-
-        action_correct = sum(
-            r["action_correct"] for r in tool_results
-        )
-
-        overall_correct = sum(
-            r["overall_correct"] for r in completed
-        )
-
-        print("\n" + "-" * 75)
-        print(f"CONDITION {condition} SUMMARY")
         print("-" * 75)
 
-        print(f"Completed: {total}/{len(TEST_CASES)}")
-        print(f"Valid JSON: {valid_json}/{total}")
-        print(f"Valid protocol: {valid_protocol}/{total}")
-        print(f"Response type accuracy: {type_correct}/{total}")
+        try:
+            response, elapsed = generate_response(
+                model,
+                tokenizer,
+                test["request"]
+            )
 
-        print(
-            f"Tool action accuracy: "
-            f"{action_correct}/{len(tool_results)}"
-        )
+            inspection = inspect_response(response)
 
-        print(
-            f"Overall correctness: "
-            f"{overall_correct}/{total}"
-        )
+            expected_type = test["expected_type"]
+            expected_action = test["expected_action"]
+
+            predicted_type = inspection["predicted_type"]
+            predicted_action = inspection["action_id"]
+
+            type_correct = (
+                predicted_type == expected_type
+            )
+
+            if expected_type == "tool_call":
+                action_correct = (
+                    predicted_type == "tool_call"
+                    and predicted_action == expected_action
+                )
+
+                overall_correct = (
+                    inspection["valid_protocol"]
+                    and type_correct
+                    and action_correct
+                )
+
+            else:
+                action_correct = None
+
+                overall_correct = (
+                    inspection["valid_protocol"]
+                    and type_correct
+                )
+
+            result = {
+                "name": test["name"],
+                "request": test["request"],
+                "expected_type": expected_type,
+                "expected_action": expected_action,
+                "response": response,
+                "valid_json": inspection["valid_json"],
+                "valid_protocol": inspection["valid_protocol"],
+                "predicted_type": predicted_type,
+                "predicted_action": predicted_action,
+                "type_correct": type_correct,
+                "action_correct": action_correct,
+                "overall_correct": overall_correct,
+                "generation_seconds": elapsed,
+            }
+
+            condition_results.append(result)
+
+            print("Generated response:")
+            print(response)
+
+            print("\nValid JSON:", inspection["valid_json"])
+            print("Valid protocol:", inspection["valid_protocol"])
+            print("Expected type:", expected_type)
+            print("Predicted type:", predicted_type)
+
+            if expected_type == "tool_call":
+                print("Expected action:", expected_action)
+                print("Predicted action:", predicted_action)
+                print("Action correct:", action_correct)
+
+            print("Overall correct:", overall_correct)
+            print(f"Generation time: {elapsed:.3f}s")
+
+        except Exception as exc:
+
+            print("ERROR:", repr(exc))
+
+            condition_results.append({
+                "name": test["name"],
+                "request": test["request"],
+                "error": repr(exc),
+            })
+
+    all_results.extend(condition_results)
+
+    # Condition-level metrics.
+    completed = [
+        r for r in condition_results
+        if "error" not in r
+    ]
+
+    total = len(completed)
+
+    if total == 0:
+        print("\nNo successful inferences.")
+
+    valid_json = sum(
+        r["valid_json"] for r in completed
+    )
+
+    valid_protocol = sum(
+        r["valid_protocol"] for r in completed
+    )
+
+    type_correct = sum(
+        r["type_correct"] for r in completed
+    )
+
+    tool_results = [
+        r for r in completed
+        if r["expected_type"] == "tool_call"
+    ]
+
+    action_correct = sum(
+        r["action_correct"] for r in tool_results
+    )
+
+    overall_correct = sum(
+        r["overall_correct"] for r in completed
+    )
+
+    print("\n" + "-" * 75)
+    print(f"SUMMARY")
+    print("-" * 75)
+
+    print(f"Completed: {total}/{len(TEST_CASES)}")
+    print(f"Valid JSON: {valid_json}/{total}")
+    print(f"Valid protocol: {valid_protocol}/{total}")
+    print(f"Response type accuracy: {type_correct}/{total}")
+
+    print(
+        f"Tool action accuracy: "
+        f"{action_correct}/{len(tool_results)}"
+    )
+
+    print(
+        f"Overall correctness: "
+        f"{overall_correct}/{total}"
+    )
 
     # Save complete A/B results.
     output_dir = DATA_DIR / "muntai-v2-sft-evaluation"
@@ -752,53 +632,11 @@ def run_ab_experiment(model, tokenizer):
         )
 
     print("\n" + "=" * 75)
-    print("A/B EXPERIMENT COMPLETED")
+    print("EXPERIMENT COMPLETED")
     print("=" * 75)
 
     print("Total inference attempts:", len(all_results))
     print("Results saved to:", output_path)
-
-    # Side-by-side comparison.
-    print("\n" + "=" * 75)
-    print("CONDITION COMPARISON")
-    print("=" * 75)
-
-    for condition in conditions:
-
-        rows = [
-            r for r in all_results
-            if r["condition"] == condition
-            and "error" not in r
-        ]
-
-        total = len(rows)
-
-        if not total:
-            continue
-
-        valid_json = sum(r["valid_json"] for r in rows)
-        valid_protocol = sum(r["valid_protocol"] for r in rows)
-        overall = sum(r["overall_correct"] for r in rows)
-
-        tools = [
-            r for r in rows
-            if r["expected_type"] == "tool_call"
-        ]
-
-        actions = sum(
-            r["action_correct"] for r in tools
-        )
-
-        mean_latency = sum(
-            r["generation_seconds"] for r in rows
-        ) / total
-
-        print(f"\nCondition {condition}:")
-        print(f"  Valid JSON: {valid_json}/{total}")
-        print(f"  Valid protocol: {valid_protocol}/{total}")
-        print(f"  Tool action accuracy: {actions}/{len(tools)}")
-        print(f"  Overall correctness: {overall}/{total}")
-        print(f"  Mean latency: {mean_latency:.3f}s")
 
 # ============================================================
 # 10. INTERACTIVE TESTING
@@ -854,11 +692,8 @@ def main():
     print("MUNTAI V2 SFT — LOCAL MODEL TESTING")
     print("=" * 75)
 
-    print("Repository:", REPO_ID)
     print("Data directory:", MODEL_DIR.resolve())
     print("Device:", DEVICE)
-
-    ensure_model_downloaded()
 
     raw_config, config = load_config()
 
